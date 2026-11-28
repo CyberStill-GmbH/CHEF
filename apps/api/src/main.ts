@@ -1,8 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 import { loadContracts } from '../../../packages/adapters/src/contracts.js';
 import { GitHubOAuth } from '../../../packages/adapters/src/github-oauth.js';
+import { GoCorrelationEngine } from '../../../packages/adapters/src/go-correlation.js';
 import { Sha256Identity } from '../../../packages/adapters/src/identity.js';
 import {
   InMemoryProjectRepository,
@@ -82,7 +84,31 @@ async function createPersistence(): Promise<Persistence> {
 }
 
 async function main(): Promise<void> {
+  if (process.env['NODE_ENV'] === 'production') {
+    required('DATABASE_URL');
+    required('CHEF_ALLOWED_GITHUB_USER_IDS');
+  }
+  const configuredIds = process.env['CHEF_ALLOWED_GITHUB_USER_IDS']
+    ?.split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
+  if (configuredIds?.some((id) => !/^[1-9][0-9]*$/.test(id)))
+    throw new Error(
+      'CHEF_ALLOWED_GITHUB_USER_IDS must contain numeric GitHub user IDs',
+    );
+  const allowedOAuthUserIds = configuredIds?.length
+    ? new Set(configuredIds)
+    : undefined;
+  if (process.env['NODE_ENV'] === 'production' && !allowedOAuthUserIds)
+    throw new Error(
+      'CHEF_ALLOWED_GITHUB_USER_IDS requires at least one user ID',
+    );
   const contracts = loadContracts('docs/contracts/snapshot.schema.json');
+  const webOrigin =
+    process.env['CHEF_WEB_ORIGIN'] ??
+    (process.env['NODE_ENV'] === 'production'
+      ? required('CHEF_WEB_ORIGIN')
+      : 'http://127.0.0.1:5173');
   const scopePolicy = contracts.scope(
     JSON.parse(readFileSync(SCOPE_PATH, 'utf8')),
   );
@@ -102,6 +128,12 @@ async function main(): Promise<void> {
         identity,
         clock,
       ),
+      new GoCorrelationEngine({
+        executable: resolve(
+          process.env['CHEF_GO_BINARY'] ??
+            `artifacts/bin/correlate${process.platform === 'win32' ? '.exe' : ''}`,
+        ),
+      }),
     ),
     readSnapshot: new ReadProjectSnapshot(projects, snapshots),
     sessions: new SessionTokenService({
@@ -114,6 +146,9 @@ async function main(): Promise<void> {
       redirectUri: required('GITHUB_REDIRECT_URI'),
     }),
     scopePolicy,
+    webOrigin,
+    browserCookieSecret: required('CHEF_SESSION_SECRET'),
+    ...(allowedOAuthUserIds === undefined ? {} : { allowedOAuthUserIds }),
   });
 
   api.listen(PORT, HOST, () => {
