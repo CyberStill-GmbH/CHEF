@@ -38,7 +38,7 @@
     "@prisma/client": "6.19.3",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
-    "fast-xml-parser": "5.11.2",
+    "fast-xml-parser": "5.12.1",
     "prisma": "6.19.3",
     "react": "19.3.1",
     "react-dom": "19.3.1"
@@ -55,7 +55,7 @@
     "@vitejs/plugin-react": "6.1.2",
     "eslint": "10.11.0",
     "jsdom": "30.1.1",
-    "mermaid": "11.17.2",
+    "mermaid": "12.4.0",
     "prettier": "3.9.9",
     "typescript": "6.0.3",
     "typescript-eslint": "8.71.0",
@@ -64,6 +64,8 @@
     "yaml": "2.9.1"
   },
   "overrides": {
-    "deepmerge-ts": "^8.0.0"
+    "deepmerge-ts": "^8.0.0",
+    "effect": "3.22.1",
+    "katex": "0.18.2"
   }
 }
